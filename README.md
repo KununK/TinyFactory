@@ -6,7 +6,6 @@ inference, chat, generic pipeline tasks, and serving.
 ## Setup
 
 ```bash
-export UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 uv sync
 ```
 
