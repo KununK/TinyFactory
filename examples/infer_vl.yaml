@@ -1,0 +1,64 @@
+model:
+  name_or_path: Qwen/Qwen3.5-0.8B
+  task: null
+  model_type: vision
+  adapter_path: null
+  dtype: auto
+  device_map: auto
+  trust_remote_code: true
+  extra: {}
+
+infer:
+  images: []
+  max_new_tokens: 512
+  temperature: 0.7
+  top_p: 0.9
+  repetition_penalty: 1.0
+  system_prompt: null
+  extra: {}
+
+# Usage:
+#   uv run tiny infer examples/infer_vl.yaml --image /path/to/image.jpg --prompt "Describe this image."
+#   uv run tiny chat examples/infer_vl.yaml --image /path/to/image.jpg
+#
+# Supported parameters:
+# model:
+#   name_or_path: Required. Hugging Face model id or local model path.
+#   task: Default null. If set, `tiny run` and `tiny serve` use transformers.pipeline(task=...).
+#     Examples: text-classification, automatic-speech-recognition, text-to-speech, image-to-text.
+#   model_type: Default text. Chat-only. Use text for CausalLM chat and vision for image-text chat.
+#   adapter_path: Default null. Chat-only optional PEFT/LoRA adapter path.
+#   dtype: Default auto. Model dtype: auto, bf16, bfloat16, fp16, float16, fp32, float32.
+#   device_map: Default auto. Transformers device_map, for example auto, cpu, cuda:0, or a device map dict.
+#   trust_remote_code: Default true. Whether to allow custom model code from the model repo.
+#   extra: Default {}. Extra kwargs written as YAML key/value pairs, no commas.
+#     Chat mode passes them to from_pretrained. Pipeline mode passes them to transformers.pipeline.
+#     Example:
+#       low_cpu_mem_usage: true
+#       attn_implementation: flash_attention_2
+#
+# infer:
+#   images: Default []. Image paths, HTTP URLs, or data URLs used by `tiny infer` and `tiny chat`.
+#   max_new_tokens: Default 512. Maximum number of generated tokens.
+#   temperature: Default 0.7. Sampling temperature; set 0 for greedy decoding.
+#   top_p: Default 0.9. Nucleus sampling probability.
+#   repetition_penalty: Default 1.0. Penalty for repeated tokens; 1.0 disables it.
+#   system_prompt: Default null. Optional system prompt prepended to each request.
+#   extra: Default {}. Extra model.generate kwargs written as YAML key/value pairs, no commas.
+#     Example:
+#       top_k: 20
+#       min_p: 0.05
+#
+# run:
+#   input: Default null. Input for `tiny run`; can be text, a number, a list, or a JSON object.
+#   files: Default []. File paths or URLs for `tiny run`, for example audio or image files.
+#   output: Default null. Optional output file path for `tiny run`.
+#   device: Default null. Optional pipeline device, for example -1, 0, cpu, or cuda:0.
+#   extra: Default {}. Extra pipeline-call kwargs written as YAML key/value pairs, no commas.
+#     Example:
+#       top_k: 5
+#       return_all_scores: false
+#
+# serve:
+#   host: Default 0.0.0.0. Server bind host, used by `tiny serve`.
+#   port: Default 8000. Server bind port, used by `tiny serve`.
