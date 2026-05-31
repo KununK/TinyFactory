@@ -1,5 +1,7 @@
 # TinyFactory
 
+English | [中文](./README.zh-CN.md)
+
 TinyFactory is a tiny, readable Hugging Face Transformers toolkit for local
 pretraining, supervised fine-tuning, inference, chat, generic pipeline tasks,
 and serving.
