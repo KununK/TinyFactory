@@ -1,0 +1,4 @@
+TinyFactory is a minimal toolkit for language model research.
+Pretraining learns next-token prediction from plain text.
+Continued pretraining starts from existing weights.
+From-scratch pretraining starts from random weights and usually needs much more data.

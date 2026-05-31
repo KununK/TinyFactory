@@ -2,6 +2,7 @@ model:
   name_or_path: Qwen/Qwen2.5-0.5B-Instruct
   task: null
   model_type: text
+  from_scratch: false
   adapter_path: null
   dtype: bf16
   device_map: null
@@ -17,6 +18,7 @@ train:
   eval_split: validation
   image_root: null
   max_seq_length: 2048
+  block_size: null
   max_samples: null
   per_device_train_batch_size: 32
   gradient_accumulation_steps: 1
@@ -46,6 +48,7 @@ train:
   input_field: input
   output_field: output
   images_field: images
+  assistant_only_loss: true
   add_eos_token: true
   extra: {}
 
@@ -61,8 +64,9 @@ train:
 # Supported parameters:
 # model:
 #   name_or_path: Required. Hugging Face model id or local model path.
-#   task: Default null. Not used by SFT; keep null for training.
-#   model_type: Default text. Not used by SFT yet; SFT currently trains CausalLM text models.
+#   task: Default null. Not used by train; keep null for SFT/PT.
+#   model_type: Default text. Model type: text or vision.
+#   from_scratch: Default false. PT only in normal use; true initializes weights from config instead of loading weights.
 #   adapter_path: Default null. Optional existing PEFT/LoRA adapter to continue training.
 #   dtype: Default auto. Model dtype: auto, bf16, bfloat16, fp16, float16, fp32, float32.
 #   device_map: Default auto. Transformers device_map, for example auto, cpu, cuda:0, or null.
@@ -73,14 +77,15 @@ train:
 #       attn_implementation: flash_attention_2
 #
 # train:
-#   stage: Default sft. Training stage; only sft is supported now.
+#   stage: Default sft. Training stage: sft or pt.
 #   data: Required. Local json/jsonl/csv/txt file or Hugging Face dataset name.
 #   output_dir: Default outputs/sft. Directory for checkpoints, final model, and tokenizer.
 #   split: Default train. Dataset split used when data is a Hugging Face dataset name.
 #   eval_data: Default null. Optional eval file or dataset name.
 #   eval_split: Default validation. Dataset split used when eval_data is a Hugging Face dataset name.
-#   image_root: Default null. Base directory for relative image paths in vision SFT.
+#   image_root: Default null. Base directory for relative image paths in vision SFT/PT.
 #   max_seq_length: Default 2048. Truncate tokenized examples to this length.
+#   block_size: Default null. PT text only. Packed token chunk length; null uses max_seq_length.
 #   max_samples: Default null. Optional cap on training samples for smoke tests.
 #   per_device_train_batch_size: Default 1. Batch size per GPU/CPU process.
 #   gradient_accumulation_steps: Default 8. Accumulate steps before each optimizer update.
@@ -110,6 +115,7 @@ train:
 #   input_field: Default input. Optional Alpaca-style extra input field.
 #   output_field: Default output. Field name for Alpaca-style answer field.
 #   images_field: Default images. Field containing image paths for vision SFT.
+#   assistant_only_loss: Default true. SFT only. true trains assistant answer tokens; false trains prompt + answer.
 #   add_eos_token: Default true. Append tokenizer.eos_token when absent.
 #   extra: Default {}. Extra TrainingArguments kwargs written as YAML key/value pairs, no commas.
 #     Example:

@@ -17,14 +17,12 @@ console = Console()
 @app.command()
 def train(config: str) -> None:
     """Train or fine-tune a model from a YAML config."""
-    from tinyfactory.train import run_sft
+    from tinyfactory.train import run_train
 
     cfg = load_config(config)
     if cfg.train is None:
         raise typer.BadParameter("config must contain a train section")
-    if cfg.train.stage != "sft":
-        raise typer.BadParameter(f"unsupported train stage: {cfg.train.stage}")
-    run_sft(cfg.model, cfg.train)
+    run_train(cfg.model, cfg.train)
 
 
 @app.command()

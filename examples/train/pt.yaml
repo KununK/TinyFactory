@@ -1,0 +1,125 @@
+model:
+  name_or_path: Qwen/Qwen2.5-0.5B
+  task: null
+  model_type: text
+  from_scratch: false
+  adapter_path: null
+  dtype: bf16
+  device_map: null
+  trust_remote_code: true
+  extra: {}
+
+train:
+  stage: pt
+  data: data/pretrain.txt
+  output_dir: outputs/pt
+  split: train
+  eval_data: null
+  eval_split: validation
+  image_root: null
+  max_seq_length: 2048
+  block_size: 32
+  max_samples: null
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.00002
+  num_train_epochs: 3.0
+  max_steps: -1
+  warmup_ratio: 0.03
+  logging_steps: 10
+  save_steps: 500
+  save_total_limit: 2
+  bf16: true
+  fp16: false
+  gradient_checkpointing: true
+  optim: adamw_torch
+  lr_scheduler_type: cosine
+  report_to: []
+  lora: false
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lora_target_modules: all-linear
+  messages_field: messages
+  text_field: text
+  prompt_field: prompt
+  response_field: response
+  instruction_field: instruction
+  input_field: input
+  output_field: output
+  images_field: images
+  assistant_only_loss: true
+  add_eos_token: true
+  extra: {}
+
+# Usage:
+#   uv run tiny train examples/train/pt.yaml
+#   CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 --master_port=29511 -m tinyfactory.cli train examples/train/pt.yaml
+#
+# Data formats:
+#   .txt: one text sample per line.
+#   .json/.jsonl/.csv: use train.text_field, default text.
+#
+# Supported parameters:
+# model:
+#   name_or_path: Required. Hugging Face model id or local model path.
+#   task: Default null. Not used by train; keep null for SFT/PT.
+#   model_type: Default text. Use text for CausalLM, vision for AutoModelForImageTextToText.
+#   from_scratch: Default false. false = continued pretraining; true = random-init pretraining from config.
+#   adapter_path: Default null. Optional existing PEFT/LoRA adapter to continue training.
+#   dtype: Default auto. Model dtype: auto, bf16, bfloat16, fp16, float16, fp32, float32.
+#   device_map: Default auto. Transformers device_map. Use null for torchrun/DDP training.
+#   trust_remote_code: Default true. Whether to allow custom model code from the model repo.
+#   extra: Default {}. Extra model kwargs; with from_scratch true, keys also override the loaded config.
+#     Example:
+#       hidden_size: 512
+#       num_hidden_layers: 8
+#
+# train:
+#   stage: Default sft. Training stage: sft or pt.
+#   data: Required. Local json/jsonl/csv/txt file or Hugging Face dataset name.
+#   output_dir: Default outputs/sft. Directory for checkpoints, final model, adapter, and tokenizer/processor.
+#   split: Default train. Dataset split used when data is a Hugging Face dataset name.
+#   eval_data: Default null. Optional eval file or dataset name.
+#   eval_split: Default validation. Dataset split used when eval_data is a Hugging Face dataset name.
+#   image_root: Default null. Base directory for relative paths in train.images_field.
+#   max_seq_length: Default 2048. Truncate tokenized examples to this length.
+#   block_size: Default null. PT text only. Packed token chunk length; null uses max_seq_length.
+#   max_samples: Default null. Optional cap on training samples for smoke tests.
+#   per_device_train_batch_size: Default 1. Batch size per GPU/CPU process.
+#   gradient_accumulation_steps: Default 8. Accumulate steps before each optimizer update.
+#   learning_rate: Default 0.00002. AdamW learning rate.
+#   num_train_epochs: Default 3.0. Number of epochs when max_steps is -1.
+#   max_steps: Default -1. If positive, stop after this many optimizer steps.
+#   warmup_ratio: Default 0.03. Fraction of training used for LR warmup.
+#   logging_steps: Default 10. Log every N optimizer steps.
+#   save_steps: Default 500. Save checkpoint every N optimizer steps.
+#   save_total_limit: Default 2. Keep only the latest N checkpoints.
+#   bf16: Default false. Use bfloat16 training when hardware supports it.
+#   fp16: Default false. Use float16 training.
+#   gradient_checkpointing: Default true. Save memory by recomputing activations.
+#   optim: Default adamw_torch. Transformers optimizer name.
+#   lr_scheduler_type: Default cosine. Transformers LR scheduler name.
+#   report_to: Default []. Logging integrations, for example [tensorboard] or [wandb].
+#   lora: Default false. If true, train a LoRA adapter instead of full model weights.
+#   lora_r: Default 8. LoRA rank.
+#   lora_alpha: Default 16. LoRA alpha.
+#   lora_dropout: Default 0.05. LoRA dropout.
+#   lora_target_modules: Default all-linear. PEFT target modules.
+#   messages_field: Default messages. Field name for chat-format examples.
+#   text_field: Default text. Field name for already formatted text or PT text examples.
+#   prompt_field: Default prompt. Field name for prompt-response examples.
+#   response_field: Default response. Field name for prompt-response examples.
+#   instruction_field: Default instruction. Field name for Alpaca-style examples.
+#   input_field: Default input. Optional Alpaca-style extra input field.
+#   output_field: Default output. Field name for Alpaca-style answer field.
+#   images_field: Default images. Field containing image paths for vision SFT/PT.
+#   assistant_only_loss: Default true. SFT only; PT always trains full next-token prediction.
+#   add_eos_token: Default true. Append tokenizer.eos_token when absent.
+#   extra: Default {}. Extra TrainingArguments kwargs written as YAML key/value pairs, no commas.
+#     Example:
+#       dataloader_num_workers: 4
+#       weight_decay: 0.01
+#
+# Notes:
+#   Text PT packs all text tokens and chunks them by train.block_size. Use 2048+ for real runs.

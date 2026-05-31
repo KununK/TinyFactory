@@ -8,8 +8,6 @@ from datasets import Dataset, load_dataset
 from peft import LoraConfig, PeftModel, get_peft_model
 from PIL import Image
 from transformers import (
-    AutoModelForCausalLM,
-    AutoModelForImageTextToText,
     AutoProcessor,
     AutoTokenizer,
     DataCollatorForSeq2Seq,
@@ -18,7 +16,7 @@ from transformers import (
 )
 
 from tinyfactory.config import ModelConfig, TrainConfig
-from tinyfactory.utils import torch_dtype
+from tinyfactory.train.modeling import load_causal_lm, load_image_text_model
 
 
 def run_sft(model_config: ModelConfig, train_config: TrainConfig) -> None:
@@ -35,10 +33,7 @@ def _run_text_sft(model_config: ModelConfig, train_config: TrainConfig) -> None:
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    model = AutoModelForCausalLM.from_pretrained(
-        model_config.name_or_path,
-        **_model_kwargs(model_config),
-    )
+    model = load_causal_lm(model_config)
     if train_config.gradient_checkpointing:
         model.config.use_cache = False
         if hasattr(model, "enable_input_require_grads"):
@@ -84,10 +79,7 @@ def _run_vision_sft(model_config: ModelConfig, train_config: TrainConfig) -> Non
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    model = AutoModelForImageTextToText.from_pretrained(
-        model_config.name_or_path,
-        **_model_kwargs(model_config),
-    )
+    model = load_image_text_model(model_config)
     if train_config.gradient_checkpointing:
         model.config.use_cache = False
         if hasattr(model, "enable_input_require_grads"):
@@ -130,19 +122,27 @@ def _load_data(path_or_name: str, split: str) -> Dataset:
 
 def _prepare_dataset(data: Dataset, tokenizer: Any, config: TrainConfig) -> Dataset:
     return _limit_dataset(data, config).map(
-        lambda example: _tokenize(_format_example(example, tokenizer, config), tokenizer, config),
+        lambda example: _encode_example(example, tokenizer, config),
         remove_columns=data.column_names,
     )
 
 
-def _format_example(example: dict[str, Any], tokenizer: Any, config: TrainConfig) -> str:
-    messages = _maybe_json(example.get(config.messages_field))
-    if isinstance(messages, list):
-        return _with_eos(_render_messages(messages, tokenizer), tokenizer, config)
+def _encode_example(example: dict[str, Any], tokenizer: Any, config: TrainConfig) -> dict[str, list[int]]:
+    messages = _messages_from_example(example, config)
+    if messages is not None:
+        return _tokenize_messages(messages, tokenizer, config)
 
     text = example.get(config.text_field)
     if text:
-        return _with_eos(str(text), tokenizer, config)
+        return _tokenize_text(_with_eos(str(text), tokenizer, config), tokenizer, config)
+
+    raise ValueError(f"cannot format example with keys: {list(example)}")
+
+
+def _messages_from_example(example: dict[str, Any], config: TrainConfig) -> list[dict[str, str]] | None:
+    messages = _maybe_json(example.get(config.messages_field))
+    if isinstance(messages, list):
+        return [{"role": str(m.get("role", "user")), "content": str(m.get("content", ""))} for m in messages]
 
     prompt = example.get(config.prompt_field)
     response = example.get(config.response_field)
@@ -151,29 +151,46 @@ def _format_example(example: dict[str, Any], tokenizer: Any, config: TrainConfig
     if response is None:
         response = example.get(config.output_field)
     if prompt is None or response is None:
-        raise ValueError(f"cannot format example with keys: {list(example)}")
+        return None
 
-    messages = [
+    return [
         {"role": "user", "content": str(prompt)},
         {"role": "assistant", "content": str(response)},
     ]
-    text = _render_messages(messages, tokenizer)
-    return _with_eos(text, tokenizer, config)
 
 
-def _tokenize(text: str, tokenizer: Any, config: TrainConfig) -> dict[str, list[int]]:
+def _tokenize_text(text: str, tokenizer: Any, config: TrainConfig) -> dict[str, list[int]]:
     encoded = tokenizer(text, max_length=config.max_seq_length, truncation=True)
     encoded["labels"] = encoded["input_ids"].copy()
+    return encoded
+
+
+def _tokenize_messages(messages: list[dict[str, Any]], tokenizer: Any, config: TrainConfig) -> dict[str, list[int]]:
+    text = _with_eos(_render_messages(messages, tokenizer), tokenizer, config)
+    encoded = tokenizer(text, max_length=config.max_seq_length, truncation=True)
+    input_ids = encoded["input_ids"]
+    if not config.assistant_only_loss:
+        encoded["labels"] = input_ids.copy()
+        return encoded
+
+    labels = [-100] * len(input_ids)
+    mask = _assistant_mask(messages, tokenizer, config, len(input_ids))
+    for i, keep in enumerate(mask):
+        if keep:
+            labels[i] = input_ids[i]
+    encoded["labels"] = labels
     return encoded
 
 
 def _vision_collate(examples: list[dict[str, Any]], processor: Any, config: TrainConfig) -> dict[str, Any]:
     texts: list[str] = []
     images: list[Image.Image] = []
+    masks: list[list[int]] = []
     for example in examples:
         messages, example_images = _format_vision_example(example, config)
         texts.append(processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False))
         images.extend(example_images)
+        masks.append(_assistant_mask(messages, processor, config))
 
     batch = processor(
         text=texts,
@@ -187,6 +204,12 @@ def _vision_collate(examples: list[dict[str, Any]], processor: Any, config: Trai
     pad_id = processor.tokenizer.pad_token_id
     if pad_id is not None:
         labels[labels == pad_id] = -100
+    if config.assistant_only_loss:
+        labels[:] = -100
+        for row, mask in enumerate(masks):
+            for col, keep in enumerate(mask[: labels.shape[1]]):
+                if keep:
+                    labels[row, col] = batch["input_ids"][row, col]
     batch["labels"] = labels
     return batch
 
@@ -194,8 +217,12 @@ def _vision_collate(examples: list[dict[str, Any]], processor: Any, config: Trai
 def _format_vision_example(example: dict[str, Any], config: TrainConfig) -> tuple[list[dict[str, Any]], list[Image.Image]]:
     messages = _maybe_json(example.get(config.messages_field))
     if not isinstance(messages, list):
-        text = _format_example(example, _PlainTokenizer(), config)
-        return [{"role": "user", "content": [{"type": "text", "text": text}]}], []
+        messages = _messages_from_example(example, config)
+    if not isinstance(messages, list):
+        text = example.get(config.text_field)
+        if text:
+            return [{"role": "assistant", "content": [{"type": "text", "text": str(text)}]}], []
+        raise ValueError(f"cannot format vision example with keys: {list(example)}")
 
     image_paths = _as_list(_maybe_json(example.get(config.images_field)))
     image_i = 0
@@ -256,15 +283,6 @@ def _limit_dataset(data: Dataset, config: TrainConfig) -> Dataset:
     return data
 
 
-def _model_kwargs(config: ModelConfig) -> dict[str, Any]:
-    kwargs = dict(config.extra)
-    kwargs["trust_remote_code"] = config.trust_remote_code
-    kwargs["torch_dtype"] = "auto" if config.dtype == "auto" else torch_dtype(config.dtype)
-    if config.device_map is not None:
-        kwargs["device_map"] = config.device_map
-    return kwargs
-
-
 def _lora_config(config: TrainConfig) -> LoraConfig:
     return LoraConfig(
         task_type="CAUSAL_LM",
@@ -276,17 +294,89 @@ def _lora_config(config: TrainConfig) -> LoraConfig:
 
 
 def _with_eos(text: str, tokenizer: Any, config: TrainConfig) -> str:
-    eos = tokenizer.eos_token
+    eos = _tokenizer(tokenizer).eos_token
     if config.add_eos_token and eos and not text.endswith(eos):
         return text + eos
     return text
 
 
-def _render_messages(messages: list[dict[str, Any]], tokenizer: Any) -> str:
+def _assistant_mask(
+    messages: list[dict[str, Any]],
+    tokenizer_or_processor: Any,
+    config: TrainConfig,
+    length: int | None = None,
+) -> list[int]:
+    mask = _hf_assistant_mask(messages, tokenizer_or_processor, config, length)
+    if mask is not None:
+        return mask
+
+    tokenizer = _tokenizer(tokenizer_or_processor)
+    text = _with_eos(_render_messages(messages, tokenizer_or_processor), tokenizer, config)
+    length = length or len(tokenizer(text, max_length=config.max_seq_length, truncation=True)["input_ids"])
+    mask = [0] * length
+    for index, message in enumerate(messages):
+        if message.get("role") != "assistant":
+            continue
+        start_text = _render_messages(messages[:index], tokenizer_or_processor, add_generation_prompt=True)
+        end_text = _render_messages(messages[: index + 1], tokenizer_or_processor)
+        start = len(tokenizer(start_text)["input_ids"])
+        end = len(tokenizer(end_text)["input_ids"])
+        if index == len(messages) - 1:
+            end = length
+        for pos in range(start, min(end, length)):
+            mask[pos] = 1
+    return mask
+
+
+def _hf_assistant_mask(
+    messages: list[dict[str, Any]],
+    tokenizer_or_processor: Any,
+    config: TrainConfig,
+    length: int | None,
+) -> list[int] | None:
+    chat_template = getattr(tokenizer_or_processor, "chat_template", None) or getattr(
+        _tokenizer(tokenizer_or_processor), "chat_template", None
+    )
+    if "{% generation" not in str(chat_template):
+        return None
     try:
-        return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+        output = tokenizer_or_processor.apply_chat_template(
+            messages,
+            tokenize=True,
+            add_generation_prompt=False,
+            return_dict=True,
+            return_assistant_tokens_mask=True,
+        )
+    except Exception:
+        return None
+
+    if not hasattr(output, "get"):
+        return None
+    mask = output.get("assistant_masks") or output.get("assistant_tokens_mask")
+    if mask is None:
+        return None
+    if isinstance(mask, list) and mask and isinstance(mask[0], list):
+        mask = mask[0]
+    if length is None:
+        length = min(len(mask), config.max_seq_length)
+    mask = list(mask[:length])
+    if any(message.get("role") == "assistant" for message in messages) and not any(mask):
+        return None
+    if len(mask) < length:
+        fill = 1 if messages and messages[-1].get("role") == "assistant" else 0
+        mask.extend([fill] * (length - len(mask)))
+    return mask
+
+
+def _render_messages(messages: list[dict[str, Any]], tokenizer: Any, add_generation_prompt: bool = False) -> str:
+    try:
+        return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=add_generation_prompt)
     except Exception:
         return "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in messages)
+
+
+def _tokenizer(tokenizer_or_processor: Any) -> Any:
+    return getattr(tokenizer_or_processor, "tokenizer", tokenizer_or_processor)
 
 
 def _join(*parts: Any) -> str | None:

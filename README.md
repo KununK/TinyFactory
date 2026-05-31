@@ -1,7 +1,8 @@
 # TinyFactory
 
 TinyFactory is a tiny, readable Hugging Face Transformers toolkit for local
-inference, chat, generic pipeline tasks, and serving.
+pretraining, supervised fine-tuning, inference, chat, generic pipeline tasks,
+and serving.
 
 ## Setup
 
@@ -13,6 +14,27 @@ uv sync
 
 YAML examples are grouped by workflow under `examples/`. Local toy datasets and
 media files live under `data/`.
+
+## Pretraining
+
+Use `stage: pt` for causal language modeling. Text PT concatenates tokenized
+text and chunks it with `train.block_size`, so tokens are packed instead of
+wasted per row.
+
+```bash
+uv run tiny train examples/train/pt.yaml
+```
+
+`model.from_scratch: false` loads existing weights for continued pretraining.
+`model.from_scratch: true` loads only the model config and tokenizer, then
+randomly initializes weights.
+
+Vision-language PT is also available. It uses sample-level full-token loss;
+text-only PT is the path that uses packing/group_texts.
+
+```bash
+uv run tiny train examples/train/pt_vl.yaml
+```
 
 ## SFT Training
 
