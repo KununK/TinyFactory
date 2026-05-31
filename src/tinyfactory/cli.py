@@ -17,7 +17,14 @@ console = Console()
 @app.command()
 def train(config: str) -> None:
     """Train or fine-tune a model from a YAML config."""
-    console.print(f"[yellow]train is not implemented yet[/yellow]: {config}")
+    from tinyfactory.train import run_sft
+
+    cfg = load_config(config)
+    if cfg.train is None:
+        raise typer.BadParameter("config must contain a train section")
+    if cfg.train.stage != "sft":
+        raise typer.BadParameter(f"unsupported train stage: {cfg.train.stage}")
+    run_sft(cfg.model, cfg.train)
 
 
 @app.command()
@@ -155,3 +162,7 @@ def _maybe_json(value: str | None) -> Any:
         return json.loads(value)
     except json.JSONDecodeError:
         return value
+
+
+if __name__ == "__main__":
+    main()

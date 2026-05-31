@@ -20,6 +20,7 @@ from transformers import (
 )
 
 from tinyfactory.config import InferConfig, ModelConfig
+from tinyfactory.utils import torch_dtype
 
 
 @dataclass
@@ -171,27 +172,12 @@ class HFChatEngine:
         kwargs: dict[str, object] = dict(config.extra)
         kwargs["trust_remote_code"] = config.trust_remote_code
         if config.dtype != "auto":
-            kwargs["torch_dtype"] = _dtype(config.dtype)
+            kwargs["torch_dtype"] = torch_dtype(config.dtype)
         else:
             kwargs["torch_dtype"] = "auto"
         if config.device_map is not None:
             kwargs["device_map"] = config.device_map
         return kwargs
-
-
-def _dtype(name: str) -> torch.dtype:
-    table = {
-        "bf16": torch.bfloat16,
-        "bfloat16": torch.bfloat16,
-        "fp16": torch.float16,
-        "float16": torch.float16,
-        "fp32": torch.float32,
-        "float32": torch.float32,
-    }
-    try:
-        return table[name.lower()]
-    except KeyError as exc:
-        raise ValueError(f"unsupported dtype: {name}") from exc
 
 
 def _as_list(value: object) -> list[str]:

@@ -16,7 +16,7 @@ run:
   extra: {}
 
 # Usage:
-#   uv run tiny run examples/run_tts.yaml
+#   uv run tiny run examples/run/tts.yaml
 #
 # Supported parameters:
 # model:

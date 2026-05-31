@@ -10,6 +10,7 @@ from PIL import Image
 from transformers import pipeline
 
 from tinyfactory.config import ModelConfig, RunConfig
+from tinyfactory.utils import torch_dtype
 
 
 class HFPipelineEngine:
@@ -48,7 +49,7 @@ class HFPipelineEngine:
         if self.model_config.task:
             kwargs["task"] = self.model_config.task
         if self.model_config.dtype != "auto":
-            kwargs["torch_dtype"] = _dtype(self.model_config.dtype)
+            kwargs["torch_dtype"] = torch_dtype(self.model_config.dtype)
         if self.run_config.device is not None:
             kwargs["device"] = self.run_config.device
         elif self.model_config.device_map is not None:
@@ -94,18 +95,3 @@ def _save_wav(path: Path, audio: Any, sampling_rate: int) -> None:
         wav.setsampwidth(2)
         wav.setframerate(sampling_rate)
         wav.writeframes(data.tobytes())
-
-
-def _dtype(name: str) -> torch.dtype:
-    table = {
-        "bf16": torch.bfloat16,
-        "bfloat16": torch.bfloat16,
-        "fp16": torch.float16,
-        "float16": torch.float16,
-        "fp32": torch.float32,
-        "float32": torch.float32,
-    }
-    try:
-        return table[name.lower()]
-    except KeyError as exc:
-        raise ValueError(f"unsupported dtype: {name}") from exc

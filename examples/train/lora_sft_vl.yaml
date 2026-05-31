@@ -1,0 +1,60 @@
+model:
+  name_or_path: Qwen/Qwen3.5-0.8B
+  task: null
+  model_type: vision
+  adapter_path: null
+  dtype: bf16
+  device_map: null
+  trust_remote_code: true
+  extra: {}
+
+train:
+  stage: sft
+  data: data/mllm_demo.json
+  output_dir: outputs/lora_sft_vl
+  split: train
+  eval_data: null
+  eval_split: validation
+  image_root: data
+  max_seq_length: 2048
+  max_samples: null
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.00002
+  num_train_epochs: 3.0
+  max_steps: -1
+  warmup_ratio: 0.03
+  logging_steps: 10
+  save_steps: 500
+  save_total_limit: 2
+  bf16: true
+  fp16: false
+  gradient_checkpointing: true
+  optim: adamw_torch
+  lr_scheduler_type: cosine
+  report_to: []
+  lora: true
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lora_target_modules: all-linear
+  messages_field: messages
+  images_field: images
+  add_eos_token: true
+  extra: {}
+
+# Usage:
+#   uv run tiny train examples/train/lora_sft_vl.yaml
+#   CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 --master_port=29511 -m tinyfactory.cli train examples/train/lora_sft_vl.yaml
+#
+# Data format:
+#   {
+#     "messages": [{"role": "user", "content": "<image>Describe it"}, {"role": "assistant", "content": "..."}],
+#     "images": ["mllm_demo_data/1.jpg"]
+#   }
+#
+# Notes:
+#   model.model_type: vision enables AutoProcessor + AutoModelForImageTextToText SFT.
+#   train.image_root: Base directory for relative paths in train.images_field.
+#   train.images_field: Default images. Field containing image paths.
+#   Audio and video files are not trained by this minimal VL SFT path yet.

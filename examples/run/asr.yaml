@@ -1,6 +1,6 @@
 model:
-  name_or_path: distilbert/distilbert-base-uncased-finetuned-sst-2-english
-  task: text-classification
+  name_or_path: openai/whisper-tiny
+  task: automatic-speech-recognition
   model_type: text
   adapter_path: null
   dtype: auto
@@ -9,20 +9,14 @@ model:
   extra: {}
 
 run:
-  input: TinyFactory keeps the common path small.
+  input: null
   files: []
   output: null
   device: -1
-  extra:
-    top_k: 1
-
-serve:
-  host: 0.0.0.0
-  port: 8000
+  extra: {}
 
 # Usage:
-#   uv run tiny run examples/run_text_classification.yaml
-#   uv run tiny serve examples/run_text_classification.yaml
+#   uv run tiny run examples/run/asr.yaml --file /path/to/audio.wav
 #
 # Supported parameters:
 # model:
@@ -59,8 +53,8 @@ serve:
 #   device: Default null. Optional pipeline device, for example -1, 0, cpu, or cuda:0.
 #   extra: Default {}. Extra pipeline-call kwargs written as YAML key/value pairs, no commas.
 #     Example:
-#       top_k: 5
-#       return_all_scores: false
+#       chunk_length_s: 30
+#       batch_size: 8
 #
 # serve:
 #   host: Default 0.0.0.0. Server bind host, used by `tiny serve`.
